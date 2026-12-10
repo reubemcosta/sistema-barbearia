@@ -1,4 +1,5 @@
 import os
+import re
 import glob
 import sqlite3
 import urllib.parse
@@ -9,7 +10,7 @@ from PIL import Image
 BARBEARIA = "CALDAS BARBEARIA"
 SLOGAN = "SEU ESTILO, NOSSA PAIXÃO."
 BARBEIRO = "Leonardo Caldas"
-WHATSAPP_TESTE = "5584999999999"
+WHATSAPP_BARBEARIA = "5584998460946"
 SENHA_BARBEIRO = "caldas2026"
 
 SERVICOS = {
@@ -24,6 +25,12 @@ HORARIOS_PADRAO = [
     "08:00", "08:40", "09:20", "10:00", "10:40", "11:20",
     "13:30", "14:10", "14:50", "15:30", "16:10", "16:50", "17:30", "18:10", "18:50"
 ]
+
+def limpar_zap(tel):
+    nums = re.sub(r"\D", "", tel)
+    if not nums.startswith("55") and len(nums) >= 10:
+        nums = "55" + nums
+    return nums
 
 def achar_imagens_barbearia():
     icone_pg, logo_pg = "✂️", None
@@ -57,7 +64,7 @@ def init_db():
             telefone TEXT NOT NULL,
             servico TEXT NOT NULL,
             valor REAL NOT NULL,
-            status TEXT DEFAULT 'Agendado',
+            status TEXT DEFAULT 'Aguardando Confirmação',
             criado_em TEXT
         )
     """)
@@ -100,6 +107,8 @@ st.markdown("""
         color: #000000;
     }
     h1, h2, h3, label { color: #E2B857 !important; }
+    button[data-baseweb="tab"] p { color: #F5F5F5 !important; font-weight: 600; }
+    button[data-baseweb="tab"][aria-selected="true"] p { color: #E2B857 !important; }
 </style>
 """, unsafe_allow_html=True)
 
@@ -145,26 +154,26 @@ with aba_cliente:
         nome_cli = c_cli1.text_input("Seu Nome Completo")
         tel_cli = c_cli2.text_input("Seu WhatsApp (com DDD)", placeholder="Ex: 84 99999-9999")
 
-        if st.button("✅ Confirmar Agendamento", type="primary", use_container_width=True):
+        if st.button("✅ Solicitar Agendamento", type="primary", use_container_width=True):
             if not nome_cli.strip() or not tel_cli.strip():
-                st.error("Por favor, preencha seu nome e WhatsApp para confirmar.")
+                st.error("Por favor, preencha seu nome e WhatsApp para continuar.")
             else:
                 conn.execute(
-                    "INSERT INTO agendamentos (data, horario, cliente, telefone, servico, valor, status, criado_em) VALUES (?, ?, ?, ?, ?, ?, 'Agendado', ?)",
+                    "INSERT INTO agendamentos (data, horario, cliente, telefone, servico, valor, status, criado_em) VALUES (?, ?, ?, ?, ?, ?, 'Aguardando Confirmação', ?)",
                     (data_str, horario_escolhido, nome_cli.strip(), tel_cli.strip(), srv["nome"], srv["preco"], datetime.now().strftime("%d/%m/%Y %H:%M"))
                 )
                 conn.commit()
-                st.success(f"Horário reservado! {nome_cli}, esperamos você dia {data_str} às {horario_escolhido} ({srv['nome']}).")
+                st.success(f"Pré-reserva feita! Clique no botão abaixo para enviar no WhatsApp da barbearia e receber sua confirmação.")
 
                 msg_zap = (
-                    f"Olá! Acabei de agendar na *{BARBEARIA}*:\n"
+                    f"Olá! Gostaria de confirmar meu agendamento na *{BARBEARIA}*:\n"
                     f"• *Cliente:* {nome_cli}\n"
                     f"• *Barbeiro:* {BARBEIRO}\n"
                     f"• *Serviço:* {srv['nome']} (R$ {srv['preco']:.2f})\n"
                     f"• *Data:* {data_str} às {horario_escolhido}"
                 )
-                link_zap = f"https://wa.me{WHATSAPP_TESTE}?text={urllib.parse.quote(msg_zap)}"
-                st.link_button("📲 Enviar Comprovante no WhatsApp", link_zap, use_container_width=True)
+                link_zap = f"https://wa.me{WHATSAPP_BARBEARIA}?text={urllib.parse.quote(msg_zap)}"
+                st.link_button("📲 Enviar Pedido no WhatsApp da Barbearia", link_zap, use_container_width=True)
 with aba_barbeiro:
     if "logado_barbeiro" not in st.session_state:
         st.session_state.logado_barbeiro = False
@@ -184,11 +193,11 @@ with aba_barbeiro:
         f_str = filtro_data.strftime("%d/%m/%Y")
 
         rows = conn.execute("SELECT id, horario, cliente, telefone, servico, valor, status FROM agendamentos WHERE data = ? ORDER BY horario", (f_str,)).fetchall()
-        total_previsto = sum(r[5] for r in rows if r[6] != "Cancelado")
+        total_previsto = sum(r[5] for r in rows if r[6] not in ("Cancelado", "Bloqueado"))
         total_concluido = sum(r[5] for r in rows if r[6] == "Concluído")
 
         m1, m2, m3 = st.columns(3)
-        m1.metric("Agendamentos do Dia", len([r for r in rows if r[6] != "Cancelado"]))
+        m1.metric("Agendamentos do Dia", len([r for r in rows if r[6] not in ("Cancelado", "Bloqueado")]))
         m2.metric("Faturamento Previsto", f"R$ {total_previsto:.2f}")
         m3.metric("Já Recebido (Concluído)", f"R$ {total_concluido:.2f}")
 
@@ -197,13 +206,26 @@ with aba_barbeiro:
         else:
             for r_id, hr, cli, tel, srv_n, val, stt in rows:
                 with st.container(border=True):
-                    c_info, c_ac1, c_ac2 = st.columns([3, 1, 1])
-                    c_info.markdown(f"**⏰ {hr}** — **{cli}** (`{tel}`)  \nServiço: {srv_n} • **R$ {val:.2f}** • Status: **{stt}**")
-                    if c_ac1.button("✔️ Concluir", key=f"ok_{r_id}"):
+                    st.markdown(f"**⏰ {hr}** — **{cli}** (`{tel}`)  \nServiço: **{srv_n}** • **R$ {val:.2f}** • Status: **{stt}**")
+                    c_ac1, c_ac2, c_ac3 = st.columns([1.4, 1, 1])
+
+                    zap_cli = limpar_zap(tel)
+                    msg_conf = (
+                        f"Olá *{cli}*! Aqui é da *{BARBEARIA}* ✂️\n"
+                        f"Seu horário com *{BARBEIRO}* está *CONFIRMADO*!\n"
+                        f"• *Data:* {f_str} às {hr}\n"
+                        f"• *Serviço:* {srv_n} (R$ {val:.2f})\n"
+                        f"Te aguardamos!"
+                    )
+                    link_cli = f"https://wa.me{zap_cli}?text={urllib.parse.quote(msg_conf)}"
+
+                    if zap_cli:
+                        c_ac1.link_button("📲 Confirmar no Zap", link_cli, use_container_width=True)
+                    if c_ac2.button("✔️ Concluir", key=f"ok_{r_id}", use_container_width=True):
                         conn.execute("UPDATE agendamentos SET status = 'Concluído' WHERE id = ?", (r_id,))
                         conn.commit()
                         st.rerun()
-                    if c_ac2.button("❌ Cancelar", key=f"del_{r_id}"):
+                    if c_ac3.button("❌ Cancelar", key=f"del_{r_id}", use_container_width=True):
                         conn.execute("UPDATE agendamentos SET status = 'Cancelado' WHERE id = ?", (r_id,))
                         conn.commit()
                         st.rerun()
