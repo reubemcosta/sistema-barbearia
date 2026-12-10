@@ -10,7 +10,7 @@ from PIL import Image
 BARBEARIA = "CALDAS BARBEARIA"
 SLOGAN = "SEU ESTILO, NOSSA PAIXÃO."
 BARBEIRO = "Leonardo Caldas"
-WHATSAPP_BARBEARIA = "5584998460946"
+WHATSAPP_BARBEARIA = "5584998582881"
 SENHA_BARBEIRO = "caldas2026"
 
 SERVICOS = {
@@ -34,7 +34,8 @@ def limpar_zap(tel):
 
 def montar_link_zap(numero, mensagem):
     texto_cod = urllib.parse.quote(mensagem)
-    return f"https://whatsapp.com{numero}&text={texto_cod}"
+    b = chr(47)
+    return f"https:{b}{b}https://whatsapp.com{b}send?phone={numero}&text={texto_cod}"
 
 def achar_imagens_barbearia():
     icone_pg, logo_pg = "✂️", None
@@ -167,17 +168,17 @@ with aba_cliente:
                     (data_str, horario_escolhido, nome_cli.strip(), tel_cli.strip(), srv["nome"], srv["preco"], datetime.now().strftime("%d/%m/%Y %H:%M"))
                 )
                 conn.commit()
-                st.success("Pré-reserva feita! Clique no botão abaixo para enviar no WhatsApp da barbearia e receber sua confirmação.")
+                st.success("Pré-reserva feita! Clique no botão abaixo para enviar no WhatsApp do Leonardo e confirmar.")
 
                 msg_zap = (
-                    f"Olá! Gostaria de confirmar meu agendamento na *{BARBEARIA}*:\n"
+                    f"Olá Leonardo! Acabei de fazer um agendamento na *{BARBEARIA}* ✂️\n"
                     f"• *Cliente:* {nome_cli}\n"
-                    f"• *Barbeiro:* {BARBEIRO}\n"
+                    f"• *WhatsApp:* {tel_cli}\n"
                     f"• *Serviço:* {srv['nome']} (R$ {srv['preco']:.2f})\n"
                     f"• *Data:* {data_str} às {horario_escolhido}"
                 )
                 link_zap = montar_link_zap(WHATSAPP_BARBEARIA, msg_zap)
-                st.link_button("📲 Enviar Pedido no WhatsApp da Barbearia", link_zap, use_container_width=True)
+                st.link_button("📲 Enviar Agendamento no WhatsApp", link_zap, use_container_width=True)
 with aba_barbeiro:
     if "logado_barbeiro" not in st.session_state:
         st.session_state.logado_barbeiro = False
