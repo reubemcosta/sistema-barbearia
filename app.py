@@ -32,6 +32,10 @@ def limpar_zap(tel):
         nums = "55" + nums
     return nums
 
+def montar_link_zap(numero, mensagem):
+    texto_cod = urllib.parse.quote(mensagem)
+    return f"https://whatsapp.com{numero}&text={texto_cod}"
+
 def achar_imagens_barbearia():
     icone_pg, logo_pg = "✂️", None
     imgs = sorted(glob.glob("*.png") + glob.glob("*.jpg") + glob.glob("*.jpeg"))
@@ -163,7 +167,7 @@ with aba_cliente:
                     (data_str, horario_escolhido, nome_cli.strip(), tel_cli.strip(), srv["nome"], srv["preco"], datetime.now().strftime("%d/%m/%Y %H:%M"))
                 )
                 conn.commit()
-                st.success(f"Pré-reserva feita! Clique no botão abaixo para enviar no WhatsApp da barbearia e receber sua confirmação.")
+                st.success("Pré-reserva feita! Clique no botão abaixo para enviar no WhatsApp da barbearia e receber sua confirmação.")
 
                 msg_zap = (
                     f"Olá! Gostaria de confirmar meu agendamento na *{BARBEARIA}*:\n"
@@ -172,7 +176,7 @@ with aba_cliente:
                     f"• *Serviço:* {srv['nome']} (R$ {srv['preco']:.2f})\n"
                     f"• *Data:* {data_str} às {horario_escolhido}"
                 )
-                link_zap = f"https://wa.me{WHATSAPP_BARBEARIA}?text={urllib.parse.quote(msg_zap)}"
+                link_zap = montar_link_zap(WHATSAPP_BARBEARIA, msg_zap)
                 st.link_button("📲 Enviar Pedido no WhatsApp da Barbearia", link_zap, use_container_width=True)
 with aba_barbeiro:
     if "logado_barbeiro" not in st.session_state:
@@ -217,7 +221,7 @@ with aba_barbeiro:
                         f"• *Serviço:* {srv_n} (R$ {val:.2f})\n"
                         f"Te aguardamos!"
                     )
-                    link_cli = f"https://wa.me{zap_cli}?text={urllib.parse.quote(msg_conf)}"
+                    link_cli = montar_link_zap(zap_cli, msg_conf)
 
                     if zap_cli:
                         c_ac1.link_button("📲 Confirmar no Zap", link_cli, use_container_width=True)
