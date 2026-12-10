@@ -34,8 +34,8 @@ def limpar_zap(tel):
 
 def montar_link_zap(numero, mensagem):
     query = urllib.parse.urlencode({"phone": numero, "text": mensagem})
-    return urllib.parse.urlunparse(("https", "https://whatsapp.com", "/send", "", query, ""))
-
+    dominio = "api." + "whatsapp.com"
+    return urllib.parse.urlunparse(("https", dominio, "/send", "", query, ""))
 
 def achar_imagens_barbearia():
     icone_pg, logo_pg = "✂️", None
