@@ -21,6 +21,11 @@ SERVICOS = {
     "Combo Completo (Corte + Barba + Sobrancelha) — R$ 50,00": {"nome": "Corte + Barba + Sobrancelha", "preco": 50.00, "desc": "Pacote completo de visual."}
 }
 
+HORARIOS_LISTA = [
+    "Selecione a hora", "08:00", "08:30", "09:00", "09:30", "10:00", "10:30", "11:00", "11:30",
+    "13:00", "13:30", "14:00", "14:30", "15:00", "15:30", "16:00", "16:30", "17:00", "17:30", "18:00", "18:30", "19:00", "19:30", "20:00"
+]
+
 def limpar_zap(tel):
     nums = re.sub(r"\D", "", tel)
     if not nums.startswith("55") and len(nums) >= 10:
@@ -60,7 +65,7 @@ def init_db():
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             data TEXT NOT NULL,
             turno TEXT NOT NULL,
-            horario_definido TEXT DEFAULT 'A definir pelo barbeiro',
+            horario_definido TEXT DEFAULT 'A definir',
             cliente TEXT NOT NULL,
             telefone TEXT NOT NULL,
             servico TEXT NOT NULL,
@@ -218,11 +223,13 @@ with aba_barbeiro:
             for r_id, turno, hr_def, cli, tel, srv_n, val, stt in rows:
                 with st.container(border=True):
                     st.markdown(f"**👤 {cli}** (`{tel}`) • Turno pedido: **{turno}**  \nServiço: **{srv_n}** (**R$ {val:.2f}**) • Horário: **{hr_def}** • Status: **{stt}**")
-                    c_hr, c_b1, c_b2, c_b3 = st.columns([1.2, 1.4, 1, 1])
+                    c_hr, c_b1, c_b2, c_b3 = st.columns([1.3, 1.5, 1, 1])
 
-                    hr_input = c_hr.text_input("Definir Horário", value="" if hr_def == "A definir" else hr_def, placeholder="Ex: 14:30", key=f"hr_{r_id}", label_visibility="collapsed")
+                    idx_padrao = HORARIOS_LISTA.index(hr_def) if hr_def in HORARIOS_LISTA else 0
+                    hr_sel = c_hr.selectbox("Horário", HORARIOS_LISTA, index=idx_padrao, key=f"hr_{r_id}", label_visibility="collapsed")
                     zap_cli = limpar_zap(tel)
-                    hr_msg = hr_input.strip() if hr_input.strip() else "a combinar"
+                    hr_msg = hr_sel if hr_sel != "Selecione a hora" else "a combinar"
+
                     msg_conf = (
                         f"Olá *{cli}*! Aqui é da *{BARBEARIA}* ✂️\n"
                         f"Seu atendimento com *{BARBEIRO}* está *CONFIRMADO*!\n"
@@ -234,9 +241,9 @@ with aba_barbeiro:
                     link_cli = montar_link_zap(zap_cli, msg_conf)
 
                     if zap_cli:
-                        c_b1.link_button("📲 Confirmar e Enviar Hora", link_cli, use_container_width=True)
+                        c_b1.link_button("📲 Confirmar no Zap", link_cli, use_container_width=True)
                     if c_b2.button("✔️ Salvar / Concluir", key=f"ok_{r_id}", use_container_width=True):
-                        novo_hr = hr_input.strip() if hr_input.strip() else hr_def
+                        novo_hr = hr_sel if hr_sel != "Selecione a hora" else hr_def
                         novo_st = "Concluído" if stt == "Confirmado" else "Confirmado"
                         conn.execute("UPDATE agendamentos SET horario_definido = ?, status = ? WHERE id = ?", (novo_hr, novo_st, r_id))
                         conn.commit()
