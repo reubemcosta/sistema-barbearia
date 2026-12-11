@@ -131,66 +131,60 @@ else:
 st.markdown(f"<p style='text-align:center; color:#C59B48; letter-spacing:4px; font-size:0.85rem; margin-top:-8px;'>✂️ {SLOGAN} ✂️</p>", unsafe_allow_html=True)
 
 aba_cliente, aba_barbeiro = st.tabs(["📅 Solicitar Atendimento", "💈 Painel do Barbeiro (Leonardo)"])
-with aba_barbeiro:
-    if "logado_barbeiro" not in st.session_state:
-        st.session_state.logado_barbeiro = False
+with aba_cliente:
+    st.subheader("Tabela de Preços")
+    for k in ["Corte — R$ 30,00", "Barba — R$ 15,00", "Sobrancelha — R$ 5,00"]:
+        item = SERVICOS[k]
+        st.markdown(f"""
+        <div class="card-preco">
+            <div>
+                <h4>✂️ {item['nome'].upper()}</h4>
+                <p>{item['desc']}</p>
+            </div>
+            <div class="valor-dourado">R$ {item['preco']:.2f}</div>
+        </div>
+        """, unsafe_allow_html=True)
 
-    if not st.session_state.logado_barbeiro:
-        st.subheader("🔒 Área Restrita — Leonardo Caldas")
-        senha_in = st.text_input("Digite a senha do barbeiro:", type="password")
-        if st.button("Entrar no Painel", type="primary"):
-            if senha_in == SENHA_BARBEIRO:
-                st.session_state.logado_barbeiro = True
-                st.rerun()
-            else:
-                st.error("Senha incorreta.")
-    else:
-        st.subheader(f"Agenda e Controle — {BARBEIRO}")
-        filtro_data = st.date_input("Filtrar Solicitações por Data", value=date.today(), format="DD/MM/YYYY", key="filtro_dt")
-        f_str = filtro_data.strftime("%d/%m/%Y")
+    st.subheader(f"Agendar com {BARBEIRO}")
+    col_d1, col_d2 = st.columns(2)
+    data_escolhida = col_d1.date_input("Escolha o Dia", value=date.today(), min_value=date.today(), format="DD/MM/YYYY")
+    data_str = data_escolhida.strftime("%d/%m/%Y")
+    turno_escolhido = col_d2.selectbox("Preferência de Turno", ["Manhã", "Tarde", "Noite", "Qualquer horário livre"])
 
-        rows = conn.execute("SELECT id, turno, horario_definido, cliente, telefone, servico, valor, status FROM agendamentos WHERE data = ? ORDER BY id", (f_str,)).fetchall()
-        total_previsto = sum(r[6] for r in rows if r[7] != "Cancelado")
-        total_concluido = sum(r[6] for r in rows if r[7] == "Concluído")
+    servico_key = st.selectbox("Escolha o Serviço ou Combo", list(SERVICOS.keys()))
+    srv = SERVICOS[servico_key]
 
-        m1, m2, m3 = st.columns(3)
-        m1.metric("Pedidos do Dia", len([r for r in rows if r[7] != "Cancelado"]))
-        m2.metric("Faturamento Previsto", f"R$ {total_previsto:.2f}")
-        m3.metric("Já Recebido (Concluído)", f"R$ {total_concluido:.2f}")
+    c_cli1, c_cli2 = st.columns(2)
+    nome_cli = c_cli1.text_input("Seu Nome Completo")
+    tel_cli = c_cli2.text_input("Seu WhatsApp (com DDD)", placeholder="Ex: 84 99999-9999")
 
-        if not rows:
-            st.info(f"Nenhuma solicitação de cliente para {f_str}.")
+    st.markdown(f"""
+    <div class="aviso-horario">
+        ⏳ <b>Como funciona o horário:</b> Após enviar sua solicitação, o barbeiro <b>{BARBEIRO}</b> verificará a agenda do dia <b>{data_str}</b> e enviará o seu <b>horário exato confirmado pelo WhatsApp</b>.
+    </div>
+    """, unsafe_allow_html=True)
+
+    if st.button("✅ Solicitar Horário", type="primary", use_container_width=True):
+        if not nome_cli.strip() or not tel_cli.strip():
+            st.error("Por favor, preencha seu nome e WhatsApp para continuar.")
         else:
-            for r_id, turno, hr_def, cli, tel, srv_n, val, stt in rows:
-                with st.container(border=True):
-                    st.markdown(f"**👤 {cli}** (`{tel}`) • Turno pedido: **{turno}**  \nServiço: **{srv_n}** (**R$ {val:.2f}**) • Horário: **{hr_def}** • Status: **{stt}**")
-                    c_hr, c_b1, c_b2, c_b3 = st.columns([1.2, 1.4, 1, 1])
+            conn.execute(
+                "INSERT INTO agendamentos (data, turno, horario_definido, cliente, telefone, servico, valor, status, criado_em) VALUES (?, ?, 'A definir', ?, ?, ?, ?, 'Aguardando Horário', ?)",
+                (data_str, turno_escolhido, nome_cli.strip(), tel_cli.strip(), srv["nome"], srv["preco"], datetime.now().strftime("%d/%m/%Y %H:%M"))
+            )
+            conn.commit()
+            st.success(f"Pedido registrado! Clique no botão abaixo para enviar no WhatsApp do {BARBEIRO} e aguarde ele te passar o horário.")
 
-                    hr_input = c_hr.text_input("Definir Horário", value="" if hr_def == "A definir" else hr_def, placeholder="Ex: 14:30", key=f"hr_{r_id}", label_visibility="collapsed")
-                    zap_cli = limpar_zap(tel)
-                    hr_msg = hr_input.strip() if hr_input.strip() else "a combinar"
-                    msg_conf = (
-                        f"Olá *{cli}*! Aqui é da *{BARBEARIA}* ✂️\n"
-                        f"Seu atendimento com *{BARBEIRO}* está *CONFIRMADO*!\n"
-                        f"• *Dia:* {f_str}\n"
-                        f"• *Horário marcado:* *{hr_msg}*\n"
-                        f"• *Serviço:* {srv_n} (R$ {val:.2f})\n"
-                        f"Te aguardamos!"
-                    )
-                    link_cli = montar_link_zap(zap_cli, msg_conf)
-
-                    if zap_cli:
-                        c_b1.link_button("📲 Confirmar e Enviar Hora", link_cli, use_container_width=True)
-                    if c_b2.button("✔️ Salvar / Concluir", key=f"ok_{r_id}", use_container_width=True):
-                        novo_hr = hr_input.strip() if hr_input.strip() else hr_def
-                        novo_st = "Concluído" if stt == "Confirmado" else "Confirmado"
-                        conn.execute("UPDATE agendamentos SET horario_definido = ?, status = ? WHERE id = ?", (novo_hr, novo_st, r_id))
-                        conn.commit()
-                        st.rerun()
-                    if c_b3.button("❌ Cancelar", key=f"del_{r_id}", use_container_width=True):
-                        conn.execute("UPDATE agendamentos SET status = 'Cancelado' WHERE id = ?", (r_id,))
-                        conn.commit()
-                        st.rerun()
+            msg_zap = (
+                f"Olá Leonardo! Gostaria de agendar um horário na *{BARBEARIA}* ✂️\n"
+                f"• *Cliente:* {nome_cli}\n"
+                f"• *WhatsApp:* {tel_cli}\n"
+                f"• *Serviço:* {srv['nome']} (R$ {srv['preco']:.2f})\n"
+                f"• *Dia:* {data_str} ({turno_escolhido})\n"
+                f"Fico no aguardo do horário disponível!"
+            )
+            link_zap = montar_link_zap(WHATSAPP_BARBEARIA, msg_zap)
+            st.link_button("📲 Enviar Pedido no WhatsApp do Barbeiro", link_zap, use_container_width=True)
 with aba_barbeiro:
     if "logado_barbeiro" not in st.session_state:
         st.session_state.logado_barbeiro = False
